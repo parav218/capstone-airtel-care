@@ -95,6 +95,30 @@ def audit_subscribers(df,plans):
 
     return [("rows",int(rows)),("exact_duplicate_rows",int(exact_duplicate_rows)),("key_duplicate_rows_after_exact",int(key_duplicate_rows_after_exact)),("missing_tenure_months",int(missing_tenure_months)),("missing_monthly_charges_inr",int(missing_monthly_charges_inr)),("missing_support_calls_30d",int(missing_support_calls_30d)),("missing_plan_id",int(missing_plan_id)),("contract_distinct_raw",int(contract_distinct_raw)),("city_distinct_raw",int(city_distinct_raw)),("tenure_out_of_range",int(tenure_out_of_range)),("monthly_charges_not_positive",int(monthly_charges_not_positive)),("billing_total_mismatch",int(billing_total_mismatch)),("unparseable_signup_date",int(unparseable_signup_date)),("unknown_plan_id",int(unknown_plan_id))]
 
+# 10 steps for cleaning this raw data
+
+# step 1: Trim spaces, turn placeholders into missing
+def trim_and_mark_missing(df):
+    df_copy=df.copy()
+    df_copy[df_copy.columns]=df_copy[df_copy.columns].apply(lambda col: col.str.strip().str.replace(r"\s+", " ", regex=True))
+    target_cols=[col for col in df_copy.columns if col!="cancellation_reason"]
+    missing_tokens=["", "NA", "null", "None"]
+    df_copy[target_cols]=df_copy[target_cols].replace(missing_tokens,np.nan)
+    return df_copy
+
+# step2: standardising text
+def standardise_text(df):
+    df_copy=df.copy()
+    df_copy["name"]=df_copy["name"].str.title()
+
+    df_copy["phone"]= df_copy["phone"].str.replace(r"\D","",regex=True).str[-10:]
+
+    df_copy["contract"]=df_copy["contract"].str.lower().str.replace(" ","-").str.replace("mnth-to-month","month-to-month")
+
+    df_copy["city"]=df_copy["city"].str.title()
+
+    return df_copy
+
 
 
 def main():
