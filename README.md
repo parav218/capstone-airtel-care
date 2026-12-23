@@ -32,3 +32,27 @@ python rag.py
 python guards.py
 python part_e_queue.py
 pytest -q tests/test_app.py > outputs/pytest_app.txt
+
+##Part A: ingest, validate and clean 
+
+## Part A: ingest, validate and clean
+
+| File | What it holds |
+| --- | --- |
+| `outputs/ingest_report.json` | Tickets fetched, API calls, waits, and duplicates removed |
+| `outputs/audit_report.csv` | 14 measured data quality issues in the raw subscribers |
+| `outputs/validation_report.csv` | Schema violations for both `raw` (1,255 rows) and `clean` (0 rows) |
+| `outputs/clean_log.json` | Cleaning counts across all steps plus two matching SHA-256 hashes |
+| `outputs/rejected_rows.csv` | 98 rejected rows (12 subscriber, 14 ticket, 72 monthly usage) and reasons |
+| `outputs/imputation_experiment.csv` | MAE comparison for `plan_median` vs `global_median` vs `global_mean` |
+| `data/clean/*.csv` | Clean tables: `subscribers.csv` (2,388), `tickets.csv` (3,568), `monthly_usage.csv` (14,328) |
+
+### A-1 
+The three findings from outputs/audit_report.csv that would disort the churn model the most if left unfixed are :-
+1) missing_tenure_months (90 rows) :- Leaving values missing or filling it with mean will distor the relationship b/w tenure and churn because it is one of the strongest churn signal. and it is filled by median because medain is more robust then mean for skewed distributions and impossible outliers.
+2) exact_duplicate_rows (30 rows, plus key_duplicate_rows_after_exact = 20) :- Because keeping the duplicates , meaning counting the same subscriber more then once and it can also lead to train/test leakage. if one copy of the row lands in the train set and anoter copy land on the test set , it would give falsely high accuracy.
+3) contract_distinct_raw (13 spellings for 3 real contracts):- standardisation is important , because without it the model treats messy variants of the same contract (like "Month-to-Month" and "mnth-to-month") as different categories which will split the model signal and and inflating model variance.
+
+### A-2
+I have used plan_median to fill the missing monthly_charges_inr because charges are set by the plan. 
+In outputs/imputation_experiment.csv, the MAE is INR 50.25 for plan_median, INR 187.15 for global_median, and INR 194.38 for global_mean.Choosing a global method instead would cost roughly INR 136.90 to INR 144.13 more error per subscriber—almost four times the error. However, the rejected global_median would be better when a plan has very few subscribers (making its group median unstable) or when plan_id itself is missing so there is no group to use.
