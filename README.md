@@ -33,7 +33,6 @@ python guards.py
 python part_e_queue.py
 pytest -q tests/test_app.py > outputs/pytest_app.txt
 
-##Part A: ingest, validate and clean 
 
 ## Part A: ingest, validate and clean
 
@@ -56,3 +55,27 @@ The three findings from outputs/audit_report.csv that would disort the churn mod
 ### A-2
 I have used plan_median to fill the missing monthly_charges_inr because charges are set by the plan. 
 In outputs/imputation_experiment.csv, the MAE is INR 50.25 for plan_median, INR 187.15 for global_median, and INR 194.38 for global_mean.Choosing a global method instead would cost roughly INR 136.90 to INR 144.13 more error per subscriber—almost four times the error. However, the rejected global_median would be better when a plan has very few subscribers (making its group median unstable) or when plan_id itself is missing so there is no group to use.
+
+
+## Part B: database, SQL queries and reconciliation
+
+| File | What it holds |
+| --- | --- |
+| `data/care.db` | SQLite database built from `schema.sql` and clean CSVs |
+| `outputs/constraint_tests.csv` | Five failed constraint inserts proving schema rules hold |
+| `outputs/engine_comparison.csv` | Timing comparison for SQLite, pandas, and DuckDB (`q07`, `q08`) |
+| `outputs/sql_q05_set_operations.csv` | `UNION ALL` (1,501), `UNION` (1,261), `INTERSECT` (240), billing only (642) |
+| `outputs/sql_q*.csv` | Query outputs for `queries.sql` |
+
+### B-1
+For the 2,388-row dataset (`outputs/engine_comparison.csv`), **SQLite** performed best – taking `0.022179s` and `0.071726s` to process queries `q07_top_per_city` and `q08_usage_trend` respectively. Both **DuckDB** (`0.681879s`) and **pandas** (`0.033461s`) were slower than SQLite on `q07`, and particularly on the more resource intensive `q08` (pandas took `1.100075s` compared to `0.161273s` for DuckDB). Nevertheless, for a nightly process operating on **100 million rows**, I would favour **DuckDB** – as it is both columnar and supports out-of-core processing (to disk) – unlike pandas which brings all data into memory. SQLite is also row-based and designed for handling smaller transactional workloads rather than large analytical scans.
+
+Using `UNION ALL` (`outputs/sql_q05_set_operations.csv`) identified **1,501** rows and `UNION` recognised **1,261** – a difference of **240** customers (`n_intersect`) that raised both billing and router related service requests (`n_billing_only` = **642**). To avoid duplicate customers, use **`UNION`**. If you wish to identify all occurrences within a particular area (or to speed up queries) then use **`UNION ALL`** – where duplicates are not removed.
+
+### B-2
+* **`fk_unknown_plan` (Prevent invalid plan IDs):** Prevents typing or using non-existent plan identifiers for subscribers; without it, an `INNER JOIN` to `plans` would silently exclude paying subscribers from revenue and churn analyses.
+* **`pk_duplicate` (Avoid duplicate subscribers):** Prevents two records being added for the same subscriber; without it, subscriber, revenue, and churn data would be duplicated.
+* **`unique_phone` (Unique phone numbers):** Prevents two separate accounts from using the same phone number; without it, one-time passwords, text messages, and re-engagement calls may be sent to the incorrect person.
+* **`not_null_name` (Non-null names):** Prevents storing subscribers without a name; without it, the care interface, invoices, and communications would fail or show a missing name.
+* **`fk_unknown_subscriber` (Prevent orphan tickets):** Prevents creating support tickets that refer to non-existent subscriber identifiers; without it, those tickets could not be associated with a plan, revenue, or churn information.
+
